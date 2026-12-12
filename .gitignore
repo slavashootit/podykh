@@ -1,0 +1,17 @@
+node_modules/
+build/
+target/
+.venv/
+__pycache__/
+.DS_Store
+._*
+.env*
+.dev.vars
+*.pem
+*.key
+*.session*
+*.tgz
+.wrangler/
+dist/
+dist-u/
+CLAUDE.md

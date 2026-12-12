@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подих: плавні вентилятори для Mac</title>
+<meta name="description" content="Подих веде вентилятори Мака плавною кривою замість східців macOS і показує температуру в рядку меню: колір цифр і значок вітру міняються разом із нагрівом. Безкоштовно, лише Apple Silicon.">
+<meta property="og:title" content="Подих: плавні вентилятори для Mac">
+<meta property="og:description" content="Подих веде вентилятори Мака плавною кривою замість східців macOS і показує температуру в рядку меню: колір цифр і значок вітру міняються разом із нагрівом. Безкоштовно, лише Apple Silicon.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="alternate" hreflang="uk" href="https://slavashootit.github.io/podykh/">
+<link rel="alternate" hreflang="en" href="https://slavashootit.github.io/podykh/en/">
+<link rel="alternate" hreflang="x-default" href="https://slavashootit.github.io/podykh/">
+</head>
+<body>
+<a class="skip" href="#main">Перейти до змісту</a>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#"><img src="img/icon.png" alt="" width="30" height="30">Подих</a>
+    <nav aria-label="Розділи">
+      <a href="#demo">Демо</a>
+      <a href="#features">Можливості</a>
+      <a href="#widget">Віджет</a>
+      <a href="#install">Встановлення</a>
+      <a href="https://github.com/slavashootit/podykh">GitHub</a>
+    </nav>
+    <a class="lang-switch" href="en/" lang="en" hreflang="en" aria-label="English version"><span aria-current="true">UA</span><span>EN</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <img class="hero-icon" src="img/icon.png" alt="Іконка Подиху" width="104" height="104">
+      <span class="badge"><span class="dot"></span><span id="version">Безкоштовно · macOS 14+ · Apple Silicon</span></span>
+      <h1>Вентилятори Мака, <span class="grad">що дихають плавно</span></h1>
+      <p class="lead">Подих веде вентилятори плавною кривою замість східців macOS. Тиша, доки чип холодний, а коли він гріється, оберти ростуть поступово. Повзунок від «Найтихіше» до «На повну» і температура просто в рядку меню.</p>
+
+      <div class="cta">
+        <a class="btn" href="https://github.com/slavashootit/podykh/releases/latest/download/Podykh.dmg">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          Скачати для Mac
+        </a>
+        <span class="meta" id="dl-meta">Apple Silicon · .dmg</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="new" aria-labelledby="new-h">
+    <div class="wrap">
+      <div class="new-box">
+        <span class="new-tag" id="new-h">Перший публічний випуск, 1.1</span>
+        <ul>
+          <li>плавна крива</li><li>вісім рівнів</li><li>віджет у рядку меню</li><li>панель з пам'яттю</li><li>сповіщення</li><li>автозакриття зависної служби</li><li>крива в файлі</li>
+        </ul>
+        <span class="more">Раніше програма називалась «Вітерець». <a href="https://github.com/slavashootit/podykh/releases/tag/v1.1">Що в релізі</a></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="demo-section" id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <h2 class="sr" id="demo-h">Демо</h2>
+      <p class="demo-hint">Покрути «Навантаження» й подивись, що робить Подих: цифри в рядку меню, значок вітру, оберти й графік рахуються за справжньою кривою програми. Перемкни «Система» і порівняй.</p>
+      <div class="lab">
+        <div class="ctrl">
+          <h3>Уяви, що ти навантажуєш чип</h3>
+          <div class="load-row"><label for="load">Навантаження</label><output class="temp-out" id="temp-out" for="load">38 °C</output></div>
+          <input type="range" id="load" min="30" max="95" step="1" value="38" aria-describedby="explain">
+          <div class="scale"><span>холодно</span><span>гаряче</span></div>
+          <div class="presets" role="group" aria-label="Готові стани">
+            <button type="button" class="pre" data-t="38" aria-pressed="true">Спокій</button>
+            <button type="button" class="pre" data-t="66" aria-pressed="false">Монтаж</button>
+            <button type="button" class="pre" data-t="78" aria-pressed="false">Рендер</button>
+            <button type="button" class="pre" data-t="92" aria-pressed="false">Спека</button>
+          </div>
+          <p class="explain" id="explain" aria-live="polite"></p>
+        </div>
+
+        <div class="stage" aria-label="Макет панелі Подиху в рядку меню">
+          <div class="menubar" aria-hidden="true">
+            <div class="mb-l"><span>&#63743;</span><span class="mb-dim">Finder</span></div>
+            <div class="mb-r"><span class="mb-dim">83%</span><span class="widget"><span id="w-icon"></span><span class="digits" id="w-digits">38°</span></span><span class="mb-dim">11:30</span></div>
+          </div>
+          <div class="pop">
+            <div class="seg" role="radiogroup" aria-label="Режим">
+              <button type="button" role="radio" aria-checked="false" data-m="system">Система</button>
+              <button type="button" role="radio" aria-checked="true" data-m="smooth">Плавно</button>
+            </div>
+            <div class="stats">
+              <div><small>Чип</small><b id="chip">38 °C</b></div>
+              <div><small>Вентилятори, об/хв</small><b id="fans">0 · 0</b></div>
+            </div>
+            <svg class="chart" viewBox="0 0 268 48" preserveAspectRatio="none" role="img" aria-label="Графік температури й обертів за 2 хвилини">
+              <polyline id="c-temp" fill="none" stroke="#e8a04a" stroke-opacity=".5" stroke-width="1" points=""/>
+              <polyline id="c-rpm" fill="none" stroke="#0a84ff" stroke-width="2" stroke-linejoin="round" points=""/>
+            </svg>
+            <div class="legend"><span class="t">температура</span><span class="r">оберти</span><span class="sp">2 хв</span></div>
+            <input type="range" id="bias" min="-2" max="5" step="1" value="0" aria-label="Рівень: від найтихішого до максимуму">
+            <div class="lv"><span>Тихіше</span><b id="lvl">Звичайно</b><span>Максимум</span></div>
+            <p class="head" id="head"></p>
+            <div class="pop-foot"><span>&#9881; Налаштування</span><span>Вийти</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="wrap">
+      <h2>Що вміє</h2>
+      <p class="sublead">Невеликий помічник для вентиляторів, який працює тихо і не лізе в інші справи.</p>
+      <div class="grid">
+        <div class="card"><div class="emoji">🌬</div><h3>Плавна крива</h3><p>Оберти ростуть разом із температурою, без східців і ривків. Поки чип холодніший за 62 °C, вентилятори стоять, а на 90 °C вони на максимумі.</p></div>
+        <div class="card"><div class="emoji">🎚</div><h3>Вісім рівнів</h3><p>Від «Найтихіше» до «На повну». Три найсильніші тримають мінімум обертів (35, 65 і 100 % діапазону) незалежно від температури.</p></div>
+        <div class="card"><div class="emoji">🌡</div><h3>Чесний датчик</h3><p>Середня температура кристала (PMU tdie), як у Stats і TG Pro. Не гарячі точки, які показують і 100–115 °C, коли все гаразд.</p></div>
+        <div class="card"><div class="emoji">📈</div><h3>Усе в одній панелі</h3><p>Температура чипа й GPU, оберти двох вентиляторів і графік за 2 хвилини. Те, що не потрібно, вимикається в налаштуваннях.</p></div>
+        <div class="card"><div class="emoji">🧠</div><h3>Пам'ять і хто її тримає</h3><p>Як у Моніторі активності, з тиском пам'яті. П'ять найбільших застосунків під зрозумілими назвами, помічники під своєю програмою.</p></div>
+        <div class="card"><div class="emoji">🛡</div><h3>Завжди віддає назад</h3><p>Сон, вихід, збій, втрата датчиків: вентилятори одразу повертаються macOS. Нічого не лишається «заклиненим».</p></div>
+        <div class="card"><div class="emoji">🧹</div><h3>Автозакриття служби</h3><p>Журнал енергії macOS буває зависає й займає до 19 ГБ. Помічник сам закриває лише цю службу, коли вона роздулась. Вимикається.</p></div>
+        <div class="card"><div class="emoji">🔔</div><h3>Сповіщення</h3><p>Віддав системі, веде інша програма, дуже гаряче, помічник мовчить, пам'ять забита. Без спаму: кожна проблема не частіше за раз на 10 хвилин.</p></div>
+        <div class="card"><div class="emoji">✏️</div><h3>Крива в файлі</h3><p>Свою криву можна задати в <code>curve.json</code>: від 3 до 8 точок «температура, частка». Пароль для цього не потрібен.</p></div>
+        <div class="card"><div class="emoji">🔒</div><h3>Нічого не надсилає</h3><p>Усе лише на твоєму Маці. Журнал — звичайний файл <code>log.csv</code>, його можна відкрити й прочитати.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wl" id="widget" aria-labelledby="widget-h">
+    <div class="wrap">
+      <h2 id="widget-h">Видно з першого погляду</h2>
+      <p class="sublead">Не відкриваючи панель, у рядку меню видно дві речі. Спробуй у демо вище: рухай повзунок.</p>
+      <div class="wl-grid">
+        <div class="wl-card"><h3>Колір цифр</h3><p>Поки чип холодний, цифри звичайні. Далі вони жовтіють, помаранчевіють і на 88 °C стають червоними.</p><div class="bar-demo" id="bar-demo" aria-hidden="true"></div></div>
+        <div class="wl-card"><h3>Значок вітру</h3><p>Три смужки «загоряються» за обертами вентиляторів. Усі тьмяні означає, що вентилятори стоять.</p><div class="icons-demo" id="icons-demo" aria-hidden="true"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="shot" aria-labelledby="shot-h">
+    <div class="wrap shot-grid rev">
+      <figure>
+        <img class="tall" src="img/panel.webp" width="600" height="1030" loading="lazy" alt="Панель Подиху: режим «Плавно», температура чипа й GPU, оберти вентиляторів, повзунок рівнів, пам'ять і список застосунків, що тримають її найбільше">
+        <figcaption>Справжня панель Подиху</figcaption>
+      </figure>
+      <div>
+        <h2 id="shot-h">Усе потрібне в одній панелі</h2>
+        <p>Угорі перемикач «Система» і «Плавно». Під ним температура чипа й GPU та оберти обох вентиляторів. Графік показує останні дві хвилини: тонка лінія — температура, товста — оберти.</p><p>Повзунок рівнів нижче. Далі пам'ять: скільки зайнято, що з цього програми, а що macOS, і п'ять застосунків, які тримають найбільше.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="caveat" aria-labelledby="cav-h">
+    <div class="wrap">
+      <div class="new-box">
+        <span class="new-tag" id="cav-h">Чесно про залізо</span>
+        <span class="more" style="grid-column:1;font-size:14.5px;margin:0">Подих перевірено лише на Mac16,8 (чип M4 Pro). На інших Mac з Apple Silicon температури й діапазон обертів можуть відрізнятися, а на Intel він не працює. Якщо датчики мовчать чи щось іде не так, помічник віддає вентилятори системі. Не вмикай разом з іншими програмами для вентиляторів (Vorssaint, TG Pro, Macs Fan Control): Подих це помітить і попередить.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="install" id="install">
+    <div class="wrap">
+      <h2>Встановлення</h2>
+      <p class="sublead">Чотири кроки, пароль адміністратора потрібен один раз.</p>
+      <div class="steps">
+        <div class="step"><div><h3>Скачай і перетягни</h3><p>Відкрий <code>Podykh.dmg</code> і перетягни Подих у теку Applications.</p></div></div>
+        <div class="step"><div><h3>Перший запуск</h3><p>Подих не підписаний платним сертифікатом Apple, тож macOS попередить. Відкрий System Settings → Privacy &amp; Security і натисни <b>Open Anyway</b>. Це лише один раз.</p></div></div>
+        <div class="step"><div><h3>Встанови помічника</h3><p>У панелі натисни «Встановити помічника…» і введи пароль адміністратора. Без нього macOS не дає керувати вентиляторами. Помічник — це маленька служба, яку можна прибрати в налаштуваннях.</p></div></div>
+        <div class="step"><div><h3>Обери «Плавно»</h3><p>Усе. Повзунком підбери, наскільки тихо чи прохолодно тобі краще.</p></div></div>
+      </div>
+      <p class="note">Нова версія ставиться поверх: скачай <code>Podykh.dmg</code> ще раз. Якщо панель попросить «Оновити помічника…», натисни й введи пароль.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Подих · відкритий код · нічого не надсилає в інтернет</span>
+    <span><a href="https://github.com/slavashootit/podykh">GitHub</a> · <a href="https://github.com/slavashootit/podykh/releases">Усі версії</a> · <a href="https://vymiry.com/code/">Інші застосунки</a></span>
+  </div>
+</footer>
+
+<script src="demo.js"></script>
+<script>
+  // Latest version and size from GitHub
+  fetch("https://api.github.com/repos/slavashootit/podykh/releases/latest")
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => {
+      if (!rel) return;
+      document.getElementById("version").textContent = `Версія ${rel.tag_name.replace(/^v/, "")} · безкоштовно · macOS 14+ · Apple Silicon`;
+      const dmg = (rel.assets || []).find(a => a.name === "Podykh.dmg");
+      if (dmg) {
+        const mb = (dmg.size / 1048576).toFixed(1).replace(".", ",");
+        document.getElementById("dl-meta").textContent = `Apple Silicon · .dmg · ${mb} МБ`;
+      }
+    })
+    .catch(() => {});
+</script>
+</body>
+</html>
