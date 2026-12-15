@@ -127,12 +127,12 @@ enum Memory {
             let interpreter = name == "Python" || name.hasPrefix("python") || name == "node" || name == "uv"
             if interpreter, let a = args(pid).first(where: { $0.contains(".app/") && !$0.contains("/Python.app/") && $0 != path }) { where_ = a }
             var fromClaude = isClaudeCode(where_)
-            if !fromClaude && (!where_.contains(".app/") || name == "ResolvePython") {   // bare tool: who started it?
+            if !fromClaude && (!where_.contains(".app/") || where_.contains("/Python.app/") || name == "ResolvePython") {   // bare tool: who started it?
                 var p = parents[pid] ?? 0, hops = 0
                 while p > 1, hops < 8 { if let pp = paths[p], isClaudeCode(pp) { fromClaude = true; break }; p = parents[p] ?? 0; hops += 1 }
             }
             // outermost bundle: helpers go to their app
-            if let range = where_.range(of: ".app/") { app = String(where_[..<range.lowerBound]) + ".app" }
+            if !where_.contains("/Python.app/"), let range = where_.range(of: ".app/") { app = String(where_[..<range.lowerBound]) + ".app" }
             let bundle = app.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
             let apple = ["/System/Library/", "/System/Cryptexes/", "/usr/libexec/", "/usr/sbin/", "/sbin/", "/Library/Apple/"]
                 .contains { where_.hasPrefix($0) }
