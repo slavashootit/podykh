@@ -434,7 +434,7 @@ struct MemoryView: View {
                 .font(.caption).foregroundStyle(.secondary).padding(.top, 4)
                 VStack(spacing: 3) {
                     ForEach(apps.top) { a in
-                        let huge = a.bytes > mem.total / 6
+                        let huge = Memory.isHog(a, total: mem.total)
                         HStack(spacing: 6) {
                             AppIcon(path: a.appPath, system: a.system).frame(width: 14, height: 14)
                             Text(a.name).lineLimit(1).truncationMode(.middle)

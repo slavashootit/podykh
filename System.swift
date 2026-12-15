@@ -43,6 +43,7 @@ struct AppMemory: Identifiable {
     var bytes: Double
     var appPath: String?    // for the icon
     var system = false      // macOS process (another user's), gear icon
+    var peak = 0.0          // the biggest single process of the row
 }
 
 struct AppList {
@@ -212,7 +213,10 @@ enum Memory {
 
     static func topApps(_ rows: [ProcRow], _ count: Int = 5) -> AppList {
         var groups: [String: AppMemory] = [:]
-        for r in rows { groups[r.name, default: AppMemory(name: r.name, bytes: 0, appPath: r.appPath, system: r.system)].bytes += r.bytes }
+        for r in rows {
+            groups[r.name, default: AppMemory(name: r.name, bytes: 0, appPath: r.appPath, system: r.system)].bytes += r.bytes
+            groups[r.name]!.peak = max(groups[r.name]!.peak, r.bytes)
+        }
         let sorted = groups.values.sorted { $0.bytes > $1.bytes }
         return AppList(top: Array(sorted.prefix(count)), rest: sorted.dropFirst(count).reduce(0) { $0 + $1.bytes })
     }
@@ -236,12 +240,18 @@ enum Memory {
         "ffmpeg": "ffmpeg (обробка відео)",
     ]
 
+    /// Is the row unusually big? «Інші служби macOS» is the sum of ~640 small services and is 3–4 GB
+    /// on a healthy Mac, so for it only one swollen service counts (the energy log once held 19 GB).
+    static func isHog(_ a: AppMemory, total: Double) -> Bool {
+        a.name == otherMac ? a.peak > 1.5 * 1_073_741_824 : a.bytes > total / 6
+    }
+
     /// What to do about a row that holds unusually much.
     static func hint(_ name: String) -> String? {
         switch name {
         case energyLog: return "Збій самої macOS, твої програми ні до чого. Допоможе перезавантаження."
         case spotlight: return "Індексує файли, мине саме."
-        case otherMac: return "Незвично багато. Допоможе перезавантаження."
+        case otherMac: return "Одна зі служб роздулась. Допоможе перезавантаження."
         default: return nil
         }
     }
