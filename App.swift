@@ -29,6 +29,12 @@ final class Model: ObservableObject {
     @Published var memory: MemoryInfo?
     @Published var apps = AppList()
     private var loadingApps = false
+    // «Детальніше»: the ten biggest processes
+    @Published var showDetails = false
+    @Published var processes: [ProcRow] = []
+    @Published var smallServices = (count: 0, bytes: 0.0)
+    @Published var confirming: ProcRow?
+    @Published var ending: [pid_t: (row: ProcRow, since: Date)] = [:]
     var panelVisible = false { didSet { if panelVisible { refreshSystem() } } }
     private let gpuTemp = GPUTemp()
     private var ticks = 0
@@ -51,7 +57,7 @@ final class Model: ObservableObject {
     func watchMemory() {
         guard memoryAlerts else { return }
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let list = Memory.topApps(3)
+            let list = Memory.topApps(Memory.processes(), 3)
             DispatchQueue.main.async {
                 guard let self, let alert = self.memoryWatch.check(list.top, total: Double(ProcessInfo.processInfo.physicalMemory),
                                                                   now: Date().timeIntervalSince1970) else { return }
@@ -81,9 +87,32 @@ final class Model: ObservableObject {
         loadingApps = true
         let count = appsCount
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let list = Memory.topApps(count)
-            DispatchQueue.main.async { self?.apps = list; self?.loadingApps = false }
+            let rows = Memory.processes()
+            let list = Memory.topApps(rows, count)
+            let small = rows.filter { $0.name == Memory.otherMac }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.loadingApps = false
+                self.apps = list
+                self.smallServices = (small.count, small.reduce(0) { $0 + $1.bytes })
+                self.ending = self.ending.filter { Memory.isAlive($0.value.row) }
+                // the list must not move under the pointer while a question is open
+                if self.confirming == nil { self.processes = Array(rows.prefix(10)) }
+            }
         }
+    }
+
+    func end(_ row: ProcRow) {
+        confirming = nil
+        Memory.end(row, force: stuck(row))
+        ending[row.pid] = (row, Date())
+        for delay in [1.0, 6.0] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.loadApps() } }
+    }
+
+    /// Was asked to quit and is still here after five seconds: the next press is the forced one.
+    func stuck(_ row: ProcRow) -> Bool {
+        guard let e = ending[row.pid], e.row.started == row.started else { return false }
+        return Date().timeIntervalSince(e.since) > 5
     }
 
     func refresh() {
@@ -178,7 +207,18 @@ final class Model: ObservableObject {
     func checkHelperVersion() {
         guard let bundled = Bundle.main.path(forResource: "VitretsHelper", ofType: nil),
               FileManager.default.fileExists(atPath: Paths.helperBinary) else { helperOutdated = false; return }
-        helperOutdated = !FileManager.default.contentsEqual(atPath: bundled, andPath: Paths.helperBinary)
+        // Compare the code, not the bytes: every build is signed anew, so identical helpers differ by the signing time
+        guard let new = Self.codeHash(bundled), let old = Self.codeHash(Paths.helperBinary) else {
+            helperOutdated = !FileManager.default.contentsEqual(atPath: bundled, andPath: Paths.helperBinary); return
+        }
+        helperOutdated = new != old
+    }
+
+    private static func codeHash(_ path: String) -> Data? {
+        var code: SecStaticCode?, info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopySigningInformation(code, [], &info) == errSecSuccess else { return nil }
+        return (info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data
     }
 
     func runPrivileged(_ script: String) {
@@ -223,7 +263,7 @@ struct Sparkline: View {
 struct PanelView: View {
     @ObservedObject var m: Model
     var body: some View {
-        Group { if m.showSettings { SettingsView(m: m) } else { main } }
+        Group { if m.showSettings { SettingsView(m: m) } else if m.showDetails { DetailsView(m: m) } else { main } }
             .padding(16)
             .frame(width: 300)
     }
@@ -277,7 +317,7 @@ struct PanelView: View {
                 Text(msg).font(.caption).foregroundStyle(.secondary)
             }
 
-            if m.showMemory, let mem = m.memory { MemoryView(mem: mem, apps: m.apps) }
+            if m.showMemory, let mem = m.memory { MemoryView(mem: mem, apps: m.apps) { m.showDetails = true } }
 
             if m.helperInstalled && m.helperOutdated {
                 Button(m.busyInstalling ? "Оновлюю…" : "Оновити помічника…") { m.runPrivileged("install-helper") }
@@ -356,6 +396,7 @@ struct SettingsView: View {
 struct MemoryView: View {
     let mem: MemoryInfo
     let apps: AppList
+    let details: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Divider()
@@ -416,6 +457,7 @@ struct MemoryView: View {
                     .foregroundStyle(.secondary)
                 }
                 .font(.caption)
+                Button("Детальніше…", action: details).buttonStyle(.link).font(.caption)
                 Text("У списку є й те, що macOS стиснула чи скинула на диск, тому сума буває більшою за зайняте.")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -427,6 +469,66 @@ struct MemoryView: View {
     func gb(_ b: Double) -> String { String(format: "%.1f", b / 1_073_741_824).replacingOccurrences(of: ".", with: ",") }
     var pressureText: String { mem.pressure >= 4 ? "критично" : mem.pressure >= 2 ? "напружено" : "норма" }
     var pressureColor: Color { mem.pressure >= 4 ? .red : mem.pressure >= 2 ? .orange : .green }
+}
+
+/// The ten biggest processes, each can be ended (after a question).
+struct DetailsView: View {
+    @ObservedObject var m: Model
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button { m.showDetails = false; m.confirming = nil } label: { Label("Назад", systemImage: "chevron.left") }
+                .buttonStyle(.link)
+            Text("10 найбільших процесів").font(.headline)
+            VStack(spacing: 8) { ForEach(m.processes) { row($0) } }
+            Divider()
+            VStack(alignment: .leading, spacing: 6) {
+                if m.smallServices.count > 0 {
+                    Text("«Інші служби macOS» — це дрібні служби системи: \(m.smallServices.count) шт., разом \(Memory.format(m.smallServices.bytes)).")
+                }
+                Text("Замок — частина macOS, її завершувати не можна.")
+            }
+            .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder func row(_ p: ProcRow) -> some View {
+        let asked = m.ending[p.pid] != nil, stuck = m.stuck(p)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                AppIcon(path: p.appPath, system: p.system).frame(width: 18, height: 18)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(p.name).font(.caption).lineLimit(1).truncationMode(.middle)
+                    Text(stuck ? "не закривається" : asked ? "завершую…" : p.detail)
+                        .font(.caption2).foregroundStyle(stuck ? Color.orange : Color.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 4)
+                Text(Memory.format(p.bytes)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                if p.canEnd {
+                    Button { m.confirming = p } label: { Image(systemName: "xmark.circle.fill").frame(width: 22, height: 22).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .disabled(asked && !stuck)
+                        .help("Завершити").accessibilityLabel("Завершити \(p.name), \(p.detail)")
+                } else {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.tertiary).frame(width: 22, height: 22)
+                        .accessibilityLabel("Завершити не можна")
+                }
+            }
+            .help("\(p.detail) · № \(p.pid)")
+            if m.confirming?.pid == p.pid {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(stuck ? "Закрити примусово? Незбережене зникне." : "Завершити? Незбережене може зникнути.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        Button("Скасувати") { m.confirming = nil }
+                        Button(stuck ? "Примусово" : "Завершити", role: .destructive) { m.end(p) }.tint(.red).buttonStyle(.borderedProminent)
+                    }
+                    .controlSize(.small)
+                }
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+            }
+        }
+    }
 }
 
 struct AppIcon: View {
@@ -579,7 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func popoverDidClose(_ n: Notification) { model.panelVisible = false; model.showSettings = false }
+    func popoverDidClose(_ n: Notification) { model.panelVisible = false; model.showSettings = false; model.showDetails = false; model.confirming = nil }
 
     func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification,
                                 withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
@@ -614,6 +716,7 @@ func snapshot(to path: String) {
     let m = Model()
     m.panelVisible = true
     m.showSettings = CommandLine.arguments.contains("--settings")
+    m.showDetails = CommandLine.arguments.contains("--details")
     for _ in 0..<3 { m.refresh(); RunLoop.main.run(until: Date().addingTimeInterval(1)) }
     if m.history.count < 3, let s = m.status {   // fake a short wiggly history for the chart
         var h: [(hot: Double, smooth: Double, rpm: Double)] = []
@@ -627,6 +730,7 @@ func snapshot(to path: String) {
         m.history = h
         _ = s
     }
+    if CommandLine.arguments.contains("--confirm") { m.confirming = m.processes.first { $0.canEnd } }
     let host = NSHostingView(rootView: PanelView(m: m))
     host.frame = NSRect(origin: .zero, size: host.fittingSize)
     let win = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)

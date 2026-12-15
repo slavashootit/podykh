@@ -50,6 +50,19 @@ struct AppList {
     var rest: Double = 0    // everything below the top, summed
 }
 
+/// One running process, named the way a person would recognise it.
+struct ProcRow: Identifiable {
+    var id: pid_t { pid }
+    var pid: pid_t
+    var started: UInt64     // with the pid it names exactly this process (pids get reused)
+    var name: String        // the row of the short list it belongs to
+    var detail: String      // which part of that app it is
+    var bytes: Double
+    var appPath: String?
+    var system: Bool
+    var canEnd: Bool
+}
+
 enum Memory {
     static func info() -> MemoryInfo? {
         var s = vm_statistics64()
@@ -76,17 +89,22 @@ enum Memory {
     /// Helpers count under the app they live in; scripts under the app whose script they run;
     /// anything started by a Claude Code session (MCP servers, tools) under «Claude Code (чати)».
     /// macOS processes refuse proc_pid_rusage, so their numbers come from `top` (slow-ish: call off the main thread).
-    static func topApps(_ count: Int = 5) -> AppList {
+    static func processes() -> [ProcRow] {
         let n = proc_listallpids(nil, 0)
-        guard n > 0 else { return AppList() }
+        guard n > 0 else { return [] }
         var pids = [pid_t](repeating: 0, count: Int(n) + 64)
         let got = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
         var buf = [CChar](repeating: 0, count: 4096)
         var paths: [pid_t: String] = [:], parents: [pid_t: pid_t] = [:], sizes: [pid_t: Double] = [:]
+        var starts: [pid_t: UInt64] = [:], mine = Set<pid_t>()
         var denied: [pid_t] = []
         for pid in pids.prefix(Int(max(0, got))) where pid > 0 {
             var bsd = proc_bsdinfo()
-            if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 { parents[pid] = pid_t(bsd.pbi_ppid) }
+            if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 {
+                parents[pid] = pid_t(bsd.pbi_ppid)
+                starts[pid] = startStamp(bsd)
+                if bsd.pbi_uid == getuid() { mine.insert(pid) }
+            }
             if proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 { paths[pid] = String(cString: buf) }
             var ri = rusage_info_v4()
             let r = withUnsafeMutablePointer(to: &ri) {
@@ -98,11 +116,12 @@ enum Memory {
         let fromTop = topFootprints()
         var system = Set<pid_t>()
         for pid in denied { if let b = fromTop[pid] { sizes[pid] = b; system.insert(pid) } }
-        func isClaudeCode(_ p: String) -> Bool { p.contains("/Claude/claude-code/") }
-        var groups: [String: AppMemory] = [:]
+        func isClaudeCode(_ p: String) -> Bool { p.contains("/Claude/claude-code") }   // also claude-code-fixed
+        var rows: [ProcRow] = []
         for (pid, bytes) in sizes {
             guard let path = paths[pid] else { continue }
             var name = (path as NSString).lastPathComponent
+            let process = name
             var app: String?
             var where_ = path
             let interpreter = name == "Python" || name.hasPrefix("python") || name == "node" || name == "uv"
@@ -142,13 +161,63 @@ enum Memory {
             } else if name == "node" {
                 name = "Скрипти Node"
             }
-            groups[name, default: AppMemory(name: name, bytes: 0, appPath: app, system: mac)].bytes += bytes
+            // Parts of macOS are never offered for ending: only web pages and ordinary windowed apps are
+            let canEnd = mine.contains(pid) && pid != getpid() && starts[pid] != nil
+                && (!apple || process == "com.apple.WebKit.WebContent"
+                    || (bundle != "Finder" && NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular))
+            var detail = process
+            if isClaudeCode(path) { detail = folder(pid).map { "чат у теці «\($0)»" } ?? "чат" }
+            else if interpreter { detail = script(pid) ?? process }
+            else if process == "com.apple.WebKit.WebContent" { detail = "відкрита сторінка" }
+            else if path.hasSuffix(".app/Contents/MacOS/\(process)"), path.components(separatedBy: ".app/").count == 2 { detail = "сама програма" }
+            else if process.hasSuffix("Helper (Renderer)") { detail = "вікно програми" }
+            else if process.contains(" Helper") { detail = "допоміжна частина програми" }
+            rows.append(ProcRow(pid: pid, started: starts[pid] ?? 0, name: name, detail: detail, bytes: bytes,
+                                appPath: app, system: mac || system.contains(pid), canEnd: canEnd))
         }
+        return rows.sorted { $0.bytes > $1.bytes }
+    }
+
+    private static func startStamp(_ b: proc_bsdinfo) -> UInt64 { b.pbi_start_tvsec * 1_000_000 + b.pbi_start_tvusec }
+
+    /// Is it still the very process the row was made from?
+    static func isAlive(_ row: ProcRow) -> Bool {
+        var bsd = proc_bsdinfo()
+        guard proc_pidinfo(row.pid, PROC_PIDTBSDINFO, 0, &bsd, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { return false }
+        return startStamp(bsd) == row.started
+    }
+
+    /// Asks to quit the normal way (an app may offer to save); `force` ends it at once.
+    static func end(_ row: ProcRow, force: Bool) {
+        guard row.canEnd, isAlive(row) else { return }
+        if force { kill(row.pid, SIGKILL); return }
+        if let app = NSRunningApplication(processIdentifier: row.pid), app.activationPolicy != .prohibited, app.terminate() { return }
+        kill(row.pid, SIGTERM)
+    }
+
+    /// Folder a process works in, by its last name.
+    private static func folder(_ pid: pid_t) -> String? {
+        var info = proc_vnodepathinfo()
+        guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, Int32(MemoryLayout<proc_vnodepathinfo>.size)) > 0 else { return nil }
+        let path = withUnsafeBytes(of: &info.pvi_cdir.vip_path) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let name = (path as NSString).lastPathComponent
+        return name.isEmpty || name == "/" ? nil : name
+    }
+
+    /// The script an interpreter runs, with its folder: «mcp/server.mjs».
+    private static func script(_ pid: pid_t) -> String? {
+        guard let a = args(pid).dropFirst(2).first(where: { !$0.hasPrefix("-") && $0.contains("/") }) else { return nil }
+        return a.split(separator: "/").suffix(2).joined(separator: "/")
+    }
+
+    static func topApps(_ rows: [ProcRow], _ count: Int = 5) -> AppList {
+        var groups: [String: AppMemory] = [:]
+        for r in rows { groups[r.name, default: AppMemory(name: r.name, bytes: 0, appPath: r.appPath, system: r.system)].bytes += r.bytes }
         let sorted = groups.values.sorted { $0.bytes > $1.bytes }
         return AppList(top: Array(sorted.prefix(count)), rest: sorted.dropFirst(count).reduce(0) { $0 + $1.bytes })
     }
 
-    private static let otherMac = "Інші служби macOS"
+    static let otherMac = "Інші служби macOS"
     private static let energyLog = "macOS: журнал енергії"
     private static let spotlight = "macOS: пошук Spotlight"
 
